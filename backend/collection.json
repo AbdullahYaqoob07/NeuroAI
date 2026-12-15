@@ -1,0 +1,283 @@
+{
+  "info": {
+    "name": "NeuroAI Admin Authentication",
+    "description": "Run this collection in order with FastAPI, PostgreSQL, and Mailpit running locally. Restart Uvicorn after setting `OTP_DELIVERY_PROVIDER=mailpit` in `backend/.env`.\n\nThe collection uses `admin@neuroai.example`, the configured development super admin. Change `adminEmail` in the collection variables to use another seeded staff account. Read OTP from Mailpit fills `otpCode` automatically. To enter the code yourself, copy it from http://127.0.0.1:8025 into `otpCode` after Request OTP, then skip directly to Verify OTP. Keep the code as a six-character string so leading zeros are preserved.\n\nIf Request OTP returns 429, wait for the Retry-After interval before requesting another code. The final request checks that the logged-out token is rejected and clears the saved tokens.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "variable": [
+    { "key": "apiBaseUrl", "value": "http://127.0.0.1:8000/api/v1", "type": "string" },
+    { "key": "mailpitUrl", "value": "http://127.0.0.1:8025", "type": "string" },
+    { "key": "adminEmail", "value": "admin@neuroai.example", "type": "string" },
+    { "key": "otpCode", "value": "", "type": "string" },
+    { "key": "otpRequestedAt", "value": "", "type": "string" },
+    { "key": "accessToken", "value": "", "type": "string" },
+    { "key": "refreshToken", "value": "", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "Check Backend Health",
+      "request": {
+        "method": "GET",
+        "url": "{{apiBaseUrl}}/health"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('FastAPI and PostgreSQL are ready', () => {",
+              "    pm.response.to.have.status(200);",
+              "    pm.expect(pm.response.json()).to.deep.equal({ status: 'ok', database: 'ok' });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Request OTP",
+      "request": {
+        "method": "POST",
+        "url": "{{apiBaseUrl}}/auth/otp/request",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"purpose\": \"sign_in\"\n}",
+          "options": { "raw": { "language": "json" } }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('otpCode', '');",
+              "pm.collectionVariables.set('otpRequestedAt', new Date().toISOString());"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('OTP request accepted', () => {",
+              "    pm.response.to.have.status(200);",
+              "    pm.expect(pm.response.json().expiresInSeconds).to.be.above(0);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read OTP from Mailpit",
+      "request": {
+        "method": "GET",
+        "url": "{{mailpitUrl}}/api/v1/search?query=to:{{adminEmail}}",
+        "description": "Run after Request OTP. This searches the local inbox for the latest NeuroAI code sent to the configured admin and fills otpCode. Skip this request if you enter otpCode manually."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Mailpit search is available', () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "    const requestedAt = Date.parse(pm.collectionVariables.get('otpRequestedAt'));",
+              "    const earliest = Math.floor(requestedAt / 1000) * 1000;",
+              "    const messages = pm.response.json().messages || [];",
+              "    const message = messages.find(({ Subject, Created }) =>",
+              "        Subject === 'Your NeuroAI Verification Code' && Date.parse(Created) >= earliest",
+              "    );",
+              "    pm.test('Mailpit has a new OTP email for this request', () => {",
+              "        pm.expect(message, 'Run Request OTP first and confirm FastAPI uses Mailpit').to.exist;",
+              "    });",
+              "    if (message) {",
+              "        const mailpitUrl = pm.variables.get('mailpitUrl');",
+              "        pm.sendRequest(`${mailpitUrl}/view/${encodeURIComponent(message.ID)}.txt`, (error, response) => {",
+              "            const match = !error && response.code === 200 && response.text().match(/verification code is (\\d{6})\\./i);",
+              "            pm.test('Captured a six-digit OTP', () => pm.expect(match || null).to.exist);",
+              "            if (match) pm.collectionVariables.set('otpCode', match[1]);",
+              "        });",
+              "    }",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Verify OTP",
+      "request": {
+        "method": "POST",
+        "url": "{{apiBaseUrl}}/auth/otp/verify",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"code\": \"{{otpCode}}\",\n  \"purpose\": \"sign_in\"\n}",
+          "options": { "raw": { "language": "json" } }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('OTP verification succeeded', () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "    const { accessToken, refreshToken, user } = pm.response.json();",
+              "    pm.test('Staff login returned both tokens', () => {",
+              "        pm.expect(user.role).to.be.oneOf(['admin', 'super_admin']);",
+              "        pm.expect(accessToken).to.be.a('string').and.not.be.empty;",
+              "        pm.expect(refreshToken).to.be.a('string').and.not.be.empty;",
+              "    });",
+              "    pm.collectionVariables.set('accessToken', accessToken);",
+              "    pm.collectionVariables.set('refreshToken', refreshToken);",
+              "    pm.collectionVariables.set('otpCode', '');",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin Session",
+      "auth": {
+        "type": "bearer",
+        "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+      },
+      "item": [
+        {
+          "name": "Get Signed-in Admin",
+          "request": {
+            "method": "GET",
+            "url": "{{apiBaseUrl}}/auth/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Profile belongs to the configured admin', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const user = pm.response.json();",
+                  "    pm.expect(user.email.toLowerCase()).to.eql(pm.variables.get('adminEmail').toLowerCase());",
+                  "    pm.expect(user.role).to.be.oneOf(['admin', 'super_admin']);",
+                  "    pm.expect(user.status).to.eql('active');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Open Admin Dashboard",
+          "request": {
+            "method": "GET",
+            "url": "{{apiBaseUrl}}/admin/dashboard"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Staff token grants dashboard access', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().totalStaff).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh Session",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "url": "{{apiBaseUrl}}/auth/refresh",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Session refresh succeeded', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const { accessToken, refreshToken } = pm.response.json();",
+                  "    pm.test('Refresh token rotated', () => {",
+                  "        pm.expect(accessToken).to.be.a('string').and.not.be.empty;",
+                  "        pm.expect(refreshToken).to.be.a('string').and.not.be.empty;",
+                  "        pm.expect(refreshToken).not.to.eql(pm.collectionVariables.get('refreshToken'));",
+                  "    });",
+                  "    pm.collectionVariables.set('accessToken', accessToken);",
+                  "    pm.collectionVariables.set('refreshToken', refreshToken);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Log Out",
+          "request": {
+            "method": "POST",
+            "url": "{{apiBaseUrl}}/auth/logout"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Logout succeeded', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirm Session Is Revoked",
+          "request": {
+            "method": "GET",
+            "url": "{{apiBaseUrl}}/auth/me",
+            "description": "Reuses the access token from the logged-out session. A 401 response is the expected result."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('The previous token is rejected after logout', () => {",
+                  "    pm.expect(pm.collectionVariables.get('accessToken')).to.be.a('string').and.not.be.empty;",
+                  "    pm.response.to.have.status(401);",
+                  "});",
+                  "if (pm.response.code === 401) {",
+                  "    pm.collectionVariables.set('accessToken', '');",
+                  "    pm.collectionVariables.set('refreshToken', '');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

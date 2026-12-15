@@ -1,0 +1,54 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "neuroai-backend"
+version = "0.1.0"
+description = "NeuroAI Tech Solutions LLC — FastAPI + PostgreSQL 18 Backend (Initial Core, Auth & Admin API)"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi==0.168.0",
+    "uvicorn==0.56.0",
+    "sqlalchemy==2.1.10",
+    "asyncpg==0.32.0",
+    "greenlet==3.5.6",
+    "alembic==1.20.1",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.4",
+    "email-validator==2.4.0",
+    "pyjwt==2.15.1",
+    "httpx==0.29.0",
+    "python-dotenv==1.2.4",
+    "python-multipart==0.0.33",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
+    "ruff==0.17.3",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+filterwarnings = [
+    "error::DeprecationWarning",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC", "S"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106", "S108"]
+"scripts/**" = ["S105"]
