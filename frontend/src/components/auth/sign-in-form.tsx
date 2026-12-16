@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import type { Portal } from "@/lib/auth/config";
 import {
+  adminCredentialsSchema,
   type CodeStepValues,
   codeStepSchema,
   type CredentialsValues,
@@ -62,6 +63,7 @@ export function SignInForm({ portal }: { portal: Portal }) {
       {!showCode ? (
         <EmailStep
           key="email"
+          portal={portal}
           defaultEmail={credentials.email}
           onSent={(values, resendAfter) => {
             setCredentials(values);
@@ -87,21 +89,24 @@ export function SignInForm({ portal }: { portal: Portal }) {
 }
 
 function EmailStep({
+  portal,
   defaultEmail,
   onSent,
 }: {
+  portal: Portal;
   defaultEmail: string;
   onSent: (values: CredentialsValues, resendAfter: number) => void;
 }) {
   const [serverError, setServerError] = useState<string | null>(null);
+  const credentials = portal === "admin" ? adminCredentialsSchema : credentialsSchema;
   const form = useForm<CredentialsValues>({
-    resolver: zodResolver(credentialsSchema),
+    resolver: zodResolver(credentials),
     defaultValues: { email: defaultEmail, password: "" },
   });
 
   async function onSubmit(values: CredentialsValues) {
     setServerError(null);
-    const parsed = credentialsSchema.parse(values);
+    const parsed = credentials.parse(values);
     const result = await requestCodeAction(parsed);
     if (result.ok) onSent(parsed, result.resendAfter);
     else setServerError(result.error);
@@ -137,14 +142,11 @@ function EmailStep({
             type="password"
             autoComplete="current-password"
             aria-invalid={Boolean(passwordError)}
-            aria-describedby="password-help"
+            aria-describedby={passwordError ? "password-error" : undefined}
             className={inputClassName}
             {...form.register("password")}
           />
-          <p id="password-help" className="text-sm text-muted-foreground">
-            If you don’t have a password yet, choose one to set after email verification.
-          </p>
-          <FieldError errors={[passwordError]} />
+          <FieldError id="password-error" errors={[passwordError]} />
         </Field>
         <FormAlert message={serverError} />
         <SubmitButton pending={form.formState.isSubmitting}>Continue</SubmitButton>

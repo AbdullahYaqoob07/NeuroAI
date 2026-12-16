@@ -18,6 +18,13 @@ const password = z.string()
 
 export const credentialsSchema = emailStepSchema.extend({ password });
 
+export const adminCredentialsSchema = credentialsSchema.extend({
+  password: password.refine(
+    (value) => /\p{Lu}/u.test(value) && /[\p{P}\p{S}]/u.test(value),
+    "Password must contain at least one uppercase letter and one special character.",
+  ),
+});
+
 const name = z.string().trim()
   .max(120, "Name must be 120 characters or fewer.");
 
