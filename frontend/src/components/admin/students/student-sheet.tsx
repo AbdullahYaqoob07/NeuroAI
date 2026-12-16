@@ -14,6 +14,7 @@ import { revokeEnrollmentAction } from "@/lib/admin/actions/enrollments";
 import { setStudentStatusAction, studentEnrollmentsAction } from "@/lib/admin/actions/students";
 import { date, initials } from "@/lib/admin/format";
 import type { AdminUser, CourseListItem, Enrollment } from "@/lib/admin/types";
+import { accountName } from "@/lib/utils";
 
 export function StudentSheet({
   student,
@@ -51,11 +52,11 @@ export function StudentSheet({
               <div className="flex items-center gap-4">
                 <Avatar className="size-14">
                   <AvatarFallback className="bg-navy font-heading text-lg font-bold text-white">
-                    {initials(student.fullName)}
+                    {initials(accountName(student))}
                   </AvatarFallback>
                 </Avatar>
                 <div className="min-w-0">
-                  <SheetTitle className="font-heading text-xl text-navy">{student.fullName}</SheetTitle>
+                  <SheetTitle className="font-heading text-xl text-navy">{accountName(student)}</SheetTitle>
                   <a
                     href={`mailto:${student.email}`}
                     className="flex items-center gap-1.5 truncate text-sm text-muted-foreground hover:text-brand-blue"
@@ -146,7 +147,7 @@ export function StudentSheet({
                         {e.status === "active" ? (
                           <ConfirmAction
                             title="Revoke access?"
-                            description={`${student.fullName} loses access to ${e.courseTitle}.`}
+                            description={`${accountName(student)} loses access to ${e.courseTitle}.`}
                             confirmLabel="Revoke"
                             success="Access revoked"
                             destructive

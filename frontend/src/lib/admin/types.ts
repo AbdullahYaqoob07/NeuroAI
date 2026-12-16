@@ -100,7 +100,8 @@ export type UserStatus = "pending" | "active" | "suspended" | "deleted";
 export type AdminUser = {
   id: string;
   email: string;
-  fullName: string;
+  firstName: string;
+  lastName: string;
   phoneE164: string | null;
   role: "student" | "admin" | "super_admin";
   status: UserStatus;

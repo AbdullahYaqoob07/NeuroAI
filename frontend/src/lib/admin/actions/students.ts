@@ -8,12 +8,12 @@ import { type ActionResult, invalid, isUuid, settle } from "./result";
 
 export async function searchStudentsAction(
   query: string,
-): Promise<Pick<AdminUser, "id" | "fullName" | "email">[]> {
+): Promise<Pick<AdminUser, "id" | "firstName" | "lastName" | "email">[]> {
   const q = query.trim().slice(0, 120);
   const { items } = await listStudents({ q, page: 1 });
   return items
     .filter((s) => s.status !== "deleted")
-    .map(({ id, fullName, email }) => ({ id, fullName, email }));
+    .map(({ id, firstName, lastName, email }) => ({ id, firstName, lastName, email }));
 }
 
 export async function studentEnrollmentsAction(userId: string): Promise<Enrollment[]> {

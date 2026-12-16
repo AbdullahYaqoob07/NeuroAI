@@ -5,7 +5,8 @@ export type Portal = "student" | "admin";
 export type ApiUser = {
   id: string;
   email: string;
-  fullName: string;
+  firstName: string;
+  lastName: string;
   role: "student" | "admin" | "super_admin";
   status: string;
 };

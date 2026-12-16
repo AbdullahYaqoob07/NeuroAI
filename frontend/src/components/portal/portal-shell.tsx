@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/auth/skeleton";
 import { BrandMark } from "@/components/brand/brand-mark";
 import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth/session";
+import { accountName } from "@/lib/utils";
 
 export function PortalShell({ title }: { title: string }) {
   return (
@@ -40,7 +41,7 @@ async function Greeting() {
   const user = await getCurrentUser();
   return (
     <p className="mt-3 text-lg text-muted-foreground animate-in fade-in-0">
-      Welcome, <span className="font-semibold text-foreground">{user.fullName}</span>
+      Welcome, <span className="font-semibold text-foreground">{accountName(user)}</span>
     </p>
   );
 }

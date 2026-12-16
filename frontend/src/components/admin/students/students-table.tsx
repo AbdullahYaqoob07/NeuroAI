@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/table";
 import { date, initials } from "@/lib/admin/format";
 import type { AdminUser, CourseListItem } from "@/lib/admin/types";
+import { accountName } from "@/lib/utils";
 
 import { StudentSheet } from "./student-sheet";
 
@@ -64,11 +65,11 @@ export function StudentsTable({
                   <div className="flex items-center gap-3">
                     <Avatar className="size-9 transition-transform duration-300 group-hover:scale-110">
                       <AvatarFallback className="bg-secondary text-xs font-semibold text-navy group-hover:bg-brand-blue group-hover:text-white">
-                        {initials(student.fullName)}
+                        {initials(accountName(student))}
                       </AvatarFallback>
                     </Avatar>
                     <div className="min-w-0">
-                      <p className="truncate font-medium text-navy">{student.fullName}</p>
+                      <p className="truncate font-medium text-navy">{accountName(student)}</p>
                       <p className="truncate text-xs text-muted-foreground">{student.email}</p>
                     </div>
                   </div>

@@ -15,9 +15,9 @@ import {
 } from "@/lib/auth/config";
 import {
   emailStepSchema,
-  signUpSchema,
+  registrationSchema,
   type EmailStepValues,
-  type SignUpValues,
+  type RegistrationValues,
   type VerifyValues,
   verifySchema,
 } from "@/lib/validations/auth";
@@ -59,14 +59,12 @@ export async function requestCodeAction(values: EmailStepValues): Promise<Action
   return result.ok ? sent(result.data) : failure(result);
 }
 
-export async function registerAction(values: SignUpValues): Promise<ActionResult> {
-  const parsed = signUpSchema.safeParse(values);
+export async function registerAction(values: RegistrationValues): Promise<ActionResult> {
+  const parsed = registrationSchema.safeParse(values);
   if (!parsed.success) return { ok: false, error: "Check your details and try again." };
 
-  // The backend answers the same way for new and existing emails and always sends a code,
-  // so both continue to the code step on the sign-in page.
   const result = await apiRequest<OtpRequestOut>("/auth/register", {
-    body: { fullName: parsed.data.fullName, email: parsed.data.email },
+    body: parsed.data,
   });
   return result.ok ? sent(result.data) : failure(result);
 }
@@ -81,9 +79,9 @@ export async function verifyCodeAction(
 ): Promise<{ ok: false; error: string }> {
   const parsed = verifySchema.safeParse(values);
   if (!parsed.success) return { ok: false, error: "Enter the 6-digit code." };
-  const { email, code, portal } = parsed.data;
+  const { email, password, code, portal } = parsed.data;
 
-  const result = await apiRequest<TokenPair>("/auth/otp/verify", { body: { email, code } });
+  const result = await apiRequest<TokenPair>("/auth/otp/verify", { body: { email, password, code, portal } });
   if (!result.ok) return failure(result);
 
   const tokens = result.data;

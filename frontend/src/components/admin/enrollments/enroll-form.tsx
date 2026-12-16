@@ -17,10 +17,11 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field
 import { Spinner } from "@/components/ui/spinner";
 import { grantEnrollmentAction } from "@/lib/admin/actions/enrollments";
 import { searchStudentsAction } from "@/lib/admin/actions/students";
-import type { CourseListItem } from "@/lib/admin/types";
+import type { AdminUser, CourseListItem } from "@/lib/admin/types";
+import { accountName } from "@/lib/utils";
 import { manualEnrollmentSchema, type ManualEnrollmentValues } from "@/lib/validations/admin";
 
-type StudentOption = { id: string; fullName: string; email: string };
+type StudentOption = Pick<AdminUser, "id" | "firstName" | "lastName" | "email">;
 
 export function EnrollForm({
   courses,
@@ -128,7 +129,7 @@ function StudentPicker({ error, onPick }: { error?: string; onPick: (id: string)
                 )}
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium text-navy">{s.fullName}</span>
+                  <span className="block truncate font-medium text-navy">{accountName(s)}</span>
                   <span className="block truncate text-xs text-muted-foreground">{s.email}</span>
                 </span>
                 {picked === s.id ? <CheckIcon className="size-4 text-brand-blue animate-in zoom-in-50" /> : null}

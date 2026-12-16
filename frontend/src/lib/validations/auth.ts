@@ -12,26 +12,40 @@ export const portalSchema = z.enum(["student", "admin"]);
 
 export const emailStepSchema = z.object({ email });
 
-export const signUpSchema = z.object({
-  fullName: z
-    .string()
-    .trim()
-    .min(1, "Enter your full name.")
-    .max(120, "Name must be 120 characters or fewer."),
-  email,
+const password = z.string()
+  .min(8, "Enter at least 8 characters.")
+  .max(128, "Password must be 128 characters or fewer.");
+
+export const credentialsSchema = emailStepSchema.extend({ password });
+
+const name = z.string().trim()
+  .max(120, "Name must be 120 characters or fewer.");
+
+export const registrationSchema = emailStepSchema.extend({
+  firstName: name.min(1, "Enter your first name."),
+  lastName: name.min(1, "Enter your last name."),
 });
+
+export const signUpSchema = registrationSchema.extend({
+  password,
+  confirmPassword: z.string().min(1, "Confirm your password."),
+}).refine(
+  ({ password, confirmPassword }) => !confirmPassword || password === confirmPassword,
+  { path: ["confirmPassword"], message: "Passwords do not match." },
+);
 
 export const codeStepSchema = z.object({
   code: z.string().regex(/^\d{6}$/, "Enter the 6-digit code."),
 });
 
-export const verifySchema = z.object({
-  email,
+export const verifySchema = credentialsSchema.extend({
   code: codeStepSchema.shape.code,
   portal: portalSchema,
 });
 
 export type EmailStepValues = z.input<typeof emailStepSchema>;
+export type CredentialsValues = z.input<typeof credentialsSchema>;
+export type RegistrationValues = z.input<typeof registrationSchema>;
 export type SignUpValues = z.input<typeof signUpSchema>;
 export type CodeStepValues = z.input<typeof codeStepSchema>;
 export type VerifyValues = z.input<typeof verifySchema>;

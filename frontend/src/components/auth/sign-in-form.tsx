@@ -10,7 +10,6 @@ import { Controller, useForm } from "react-hook-form";
 import { requestCodeAction, verifyCodeAction } from "@/app/(auth)/actions";
 import { AuthCard } from "@/components/auth/auth-card";
 import { FormAlert, inputClassName, SubmitButton } from "@/components/auth/form-parts";
-import { resendDeadline, takePendingSignIn } from "@/components/auth/pending-sign-in";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -19,8 +18,8 @@ import type { Portal } from "@/lib/auth/config";
 import {
   type CodeStepValues,
   codeStepSchema,
-  type EmailStepValues,
-  emailStepSchema,
+  type CredentialsValues,
+  credentialsSchema,
 } from "@/lib/validations/auth";
 
 function useSecondsUntil(target: number): number {
@@ -33,21 +32,14 @@ function useSecondsUntil(target: number): number {
   return Math.max(0, Math.ceil((target - now) / 1000));
 }
 
+export function resendDeadline(resendAfter: number): number {
+  return Date.now() + resendAfter * 1000;
+}
+
 export function SignInForm({ portal }: { portal: Portal }) {
-
-  const [step, setStep] = useState<"email" | "code">("email");
-  const [email, setEmail] = useState("");
+  const [credentials, setCredentials] = useState<CredentialsValues>({ email: "", password: "" });
+  const [showCode, setShowCode] = useState(false);
   const [resendAt, setResendAt] = useState(0);
-
-  // Arriving from sign up: the code has already been sent.
-  useEffect(() => {
-    const pending = takePendingSignIn();
-    if (!pending) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads sessionStorage once after mount
-    setEmail(pending.email);
-    setResendAt(pending.resendAt);
-    setStep("code");
-  }, []);
 
   return (
     <AuthCard
@@ -67,24 +59,27 @@ export function SignInForm({ portal }: { portal: Portal }) {
         ) : undefined
       }
     >
-      {step === "email" ? (
+      {!showCode ? (
         <EmailStep
           key="email"
-          defaultEmail={email}
-          onSent={(sentTo, resendAfter) => {
-            setEmail(sentTo);
+          defaultEmail={credentials.email}
+          onSent={(values, resendAfter) => {
+            setCredentials(values);
             setResendAt(resendDeadline(resendAfter));
-            setStep("code");
+            setShowCode(true);
           }}
         />
       ) : (
         <CodeStep
           key="code"
-          email={email}
+          {...credentials}
           portal={portal}
           resendAt={resendAt}
           onResent={(resendAfter) => setResendAt(resendDeadline(resendAfter))}
-          onChangeEmail={() => setStep("email")}
+          onBack={() => {
+            setCredentials({ email: credentials.email, password: "" });
+            setShowCode(false);
+          }}
         />
       )}
     </AuthCard>
@@ -96,23 +91,23 @@ function EmailStep({
   onSent,
 }: {
   defaultEmail: string;
-  onSent: (email: string, resendAfter: number) => void;
+  onSent: (values: CredentialsValues, resendAfter: number) => void;
 }) {
   const [serverError, setServerError] = useState<string | null>(null);
-  const form = useForm<EmailStepValues>({
-    resolver: zodResolver(emailStepSchema),
-    defaultValues: { email: defaultEmail },
+  const form = useForm<CredentialsValues>({
+    resolver: zodResolver(credentialsSchema),
+    defaultValues: { email: defaultEmail, password: "" },
   });
 
-  async function onSubmit(values: EmailStepValues) {
+  async function onSubmit(values: CredentialsValues) {
     setServerError(null);
-    const parsed = emailStepSchema.parse(values);
+    const parsed = credentialsSchema.parse(values);
     const result = await requestCodeAction(parsed);
-    if (result.ok) onSent(parsed.email, result.resendAfter);
+    if (result.ok) onSent(parsed, result.resendAfter);
     else setServerError(result.error);
   }
 
-  const emailError = form.formState.errors.email;
+  const { email: emailError, password: passwordError } = form.formState.errors;
 
   return (
     <form
@@ -135,6 +130,22 @@ function EmailStep({
           />
           <FieldError errors={[emailError]} />
         </Field>
+        <Field data-invalid={Boolean(passwordError)}>
+          <FieldLabel htmlFor="password">Password</FieldLabel>
+          <Input
+            id="password"
+            type="password"
+            autoComplete="current-password"
+            aria-invalid={Boolean(passwordError)}
+            aria-describedby="password-help"
+            className={inputClassName}
+            {...form.register("password")}
+          />
+          <p id="password-help" className="text-sm text-muted-foreground">
+            If you don’t have a password yet, choose one to set after email verification.
+          </p>
+          <FieldError errors={[passwordError]} />
+        </Field>
         <FormAlert message={serverError} />
         <SubmitButton pending={form.formState.isSubmitting}>Continue</SubmitButton>
       </FieldGroup>
@@ -142,18 +153,20 @@ function EmailStep({
   );
 }
 
-function CodeStep({
+export function CodeStep({
   email,
+  password,
   portal,
   resendAt,
   onResent,
-  onChangeEmail,
+  onBack,
 }: {
   email: string;
+  password: string;
   portal: Portal;
   resendAt: number;
   onResent: (resendAfter: number) => void;
-  onChangeEmail: () => void;
+  onBack: () => void;
 }) {
   const [serverError, setServerError] = useState<string | null>(null);
   const [resending, setResending] = useState(false);
@@ -166,7 +179,7 @@ function CodeStep({
   async function onSubmit(values: CodeStepValues) {
     setServerError(null);
     // Redirects on success; only failures come back.
-    const result = await verifyCodeAction({ email, code: values.code, portal });
+    const result = await verifyCodeAction({ email, password, code: values.code, portal });
     if (result && !result.ok) {
       setServerError(result.error);
       form.reset({ code: "" });
@@ -245,11 +258,11 @@ function CodeStep({
           <Button
             type="button"
             variant="ghost"
-            onClick={onChangeEmail}
+            onClick={onBack}
             className="h-9 px-2 text-muted-foreground hover:text-navy"
           >
             <ArrowLeftIcon />
-            Change email
+            Edit details
           </Button>
           <Button
             type="button"
