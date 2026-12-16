@@ -101,9 +101,13 @@ export function SignUpForm() {
                 type="password"
                 autoComplete="new-password"
                 aria-invalid={Boolean(errors.password)}
+                aria-describedby="password-requirements"
                 className={inputClassName}
                 {...form.register("password", { deps: "confirmPassword" })}
               />
+              <p id="password-requirements" className="text-sm text-muted-foreground">
+                Password must contain one uppercase letter and one special character.
+              </p>
               <FieldError errors={[errors.password]} />
             </Field>
             <Field data-invalid={Boolean(errors.confirmPassword)}>
