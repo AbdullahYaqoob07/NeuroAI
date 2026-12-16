@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     db_pool_timeout_seconds: int = Field(default=30, ge=1, le=120)
     db_pool_recycle_seconds: int = Field(default=1800, ge=60, le=86400)
     db_echo: bool = False
+    db_auto_migrate: bool = True
 
     # Cryptography & Tokens
     jwt_secret_key: SecretStr = Field(min_length=32)

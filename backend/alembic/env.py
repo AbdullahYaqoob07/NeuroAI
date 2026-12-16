@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from logging.config import fileConfig
 
-from sqlalchemy import pool
+from sqlalchemy import pool, text
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
@@ -53,6 +53,8 @@ def _do_run_migrations(connection: Connection) -> None:
     )
 
     with context.begin_transaction():
+        # Serialize migration runners when several workers start together.
+        connection.execute(text("SELECT pg_advisory_xact_lock(740192632)"))
         context.run_migrations()
 
 
@@ -69,7 +71,7 @@ async def run_async_migrations() -> None:
     )
 
     try:
-        async with connectable.connect() as connection:
+        async with connectable.begin() as connection:
             await connection.run_sync(_do_run_migrations)
     finally:
         await connectable.dispose()
@@ -77,7 +79,11 @@ async def run_async_migrations() -> None:
 
 def run_migrations_online() -> None:
     """Run migrations in 'online' mode."""
-    asyncio.run(run_async_migrations())
+    connection = config.attributes.get("connection")
+    if connection is None:
+        asyncio.run(run_async_migrations())
+    else:
+        _do_run_migrations(connection)
 
 
 if context.is_offline_mode():

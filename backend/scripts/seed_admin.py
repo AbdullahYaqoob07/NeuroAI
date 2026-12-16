@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import get_settings
 from app.core.permissions import UserRole
+from app.db.migrations import upgrade_database
 from app.db.session import build_async_engine
 from app.models.cms import Page, SiteSetting
 from app.models.user import User
@@ -37,6 +38,8 @@ DEFAULT_PAGES: list[tuple[str, str]] = [
 async def seed_initial_data() -> None:
     """Create initial super_admin, default settings, and editable pages (ON CONFLICT DO NOTHING)."""
     settings = get_settings()
+    if settings.db_auto_migrate:
+        await upgrade_database(settings)
     engine = build_async_engine(
         settings, url_override=settings.effective_migration_database_url
     )

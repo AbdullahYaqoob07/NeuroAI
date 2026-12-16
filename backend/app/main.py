@@ -13,12 +13,15 @@ from app.core.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
+from app.db.migrations import upgrade_database
 from app.db.session import dispose_db_engine, init_db_engine
 
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings: Settings = app.state.settings
+    if settings.db_auto_migrate:
+        await upgrade_database(settings)
     init_db_engine(settings)
     try:
         yield
