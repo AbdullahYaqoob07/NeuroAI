@@ -1,4 +1,4 @@
-"""Async HTTP tests for passwordless OTP auth, attempt lockouts, refresh rotation, and logout."""
+"""HTTP tests for password and email OTP authentication and session lifecycle."""
 
 from __future__ import annotations
 
@@ -18,6 +18,8 @@ from tests.conftest import (
     make_test_settings,
     make_user,
 )
+
+PASSWORD = "test-account-password"
 
 
 class _ScalarResult:
@@ -63,7 +65,7 @@ class _AuthFakeSession:
     async def rollback(self) -> None:
         return None
 
-    async def get(self, model: type[Any], key: UUID) -> Any:
+    async def get(self, model: type[Any], key: UUID, *, with_for_update: bool = False) -> Any:
         if model is User:
             return self.users.get(key)
         if model is Session:
@@ -178,7 +180,7 @@ async def test_otp_full_lifecycle_refresh_and_revocation() -> None:
     otp_capture = CapturingOtpDeliveryProvider()
     pending_admin = make_user(
         email="sara@neuroai.example",
-        full_name="Sara Ahmed",
+        first_name="Sara", last_name="Ahmed",
         role=UserRole.ADMIN.value,
         status="pending",
     )
@@ -222,19 +224,24 @@ async def test_otp_full_lifecycle_refresh_and_revocation() -> None:
         # 4. Verify OTP activates pending account and issues JWT + refresh token
         verify_resp = await client.post(
             "/api/v1/auth/otp/verify",
-            json={"email": "sara@neuroai.example", "code": otp_code},
+            json={"email": "sara@neuroai.example", "code": otp_code, "password": PASSWORD},
         )
         assert verify_resp.status_code == 200
         tokens = verify_resp.json()
         assert tokens["user"]["status"] == "active"
         assert tokens["user"]["role"] == "admin"
+        assert tokens["user"]["firstName"] == "Sara"
+        assert tokens["user"]["lastName"] == "Ahmed"
+        assert "passwordHash" not in tokens["user"]
+        assert pending_admin.password_hash is not None
+        assert pending_admin.password_hash != PASSWORD
         access_token = tokens["accessToken"]
         refresh_token = tokens["refreshToken"]
 
         # 5. Replaying consumed OTP is rejected (single-use)
         replay_resp = await client.post(
             "/api/v1/auth/otp/verify",
-            json={"email": "sara@neuroai.example", "code": otp_code},
+            json={"email": "sara@neuroai.example", "code": otp_code, "password": PASSWORD},
         )
         assert replay_resp.status_code == 401
 
@@ -269,12 +276,30 @@ async def test_otp_full_lifecycle_refresh_and_revocation() -> None:
         )
         assert after_logout.status_code == 401
 
+        # A fresh code cannot change the password or sign in without it.
+        fake_db.challenges[-1].created_at -= timedelta(minutes=2)
+        email = pending_admin.email
+        new_request = await client.post("/api/v1/auth/otp/request", json={"email": email})
+        assert new_request.status_code == 200
+        code = otp_capture.sent[-1]["code"]
+        wrong_password = await client.post(
+            "/api/v1/auth/otp/verify",
+            json={"email": email, "code": code, "password": "a different password"},
+        )
+        assert wrong_password.status_code == 401
+        assert fake_db.challenges[-1].attempt_count == 1
+        correct_password = await client.post(
+            "/api/v1/auth/otp/verify",
+            json={"email": email, "code": code, "password": PASSWORD},
+        )
+        assert correct_password.status_code == 200
+
 
 @pytest.mark.asyncio
 async def test_otp_attempt_lockout_and_strict_validation() -> None:
     settings = make_test_settings(otp_max_attempts=3, otp_resend_cooldown_seconds=0)
     otp_capture = CapturingOtpDeliveryProvider()
-    admin = make_user(email="owner@neuroai.example", full_name="Imran Siddiqui")
+    admin = make_user(email="owner@neuroai.example", first_name="Imran", last_name="Siddiqui")
     fake_db = _AuthFakeSession([admin])
 
     async def override_db():
@@ -301,14 +326,14 @@ async def test_otp_attempt_lockout_and_strict_validation() -> None:
         for _ in range(3):
             resp = await client.post(
                 "/api/v1/auth/otp/verify",
-                json={"email": "owner@neuroai.example", "code": wrong_code},
+                json={"email": "owner@neuroai.example", "code": wrong_code, "password": PASSWORD},
             )
             assert resp.status_code == 401
 
         # Even the previously valid code is now rejected
         final_resp = await client.post(
             "/api/v1/auth/otp/verify",
-            json={"email": "owner@neuroai.example", "code": valid_code},
+            json={"email": "owner@neuroai.example", "code": valid_code, "password": PASSWORD},
         )
         assert final_resp.status_code == 401
 
@@ -317,7 +342,7 @@ async def test_otp_attempt_lockout_and_strict_validation() -> None:
 async def test_expired_otp_rejected() -> None:
     settings = make_test_settings(otp_resend_cooldown_seconds=0)
     otp_capture = CapturingOtpDeliveryProvider()
-    admin = make_user(email="owner@neuroai.example", full_name="Imran Siddiqui")
+    admin = make_user(email="owner@neuroai.example", first_name="Imran", last_name="Siddiqui")
     fake_db = _AuthFakeSession([admin])
 
     async def override_db():
@@ -335,7 +360,7 @@ async def test_expired_otp_rejected() -> None:
 
         resp = await client.post(
             "/api/v1/auth/otp/verify",
-            json={"email": "owner@neuroai.example", "code": valid_code},
+            json={"email": "owner@neuroai.example", "code": valid_code, "password": PASSWORD},
         )
         assert resp.status_code == 401
         assert "expired" in resp.json()["error"]["message"].lower()

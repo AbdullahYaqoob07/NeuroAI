@@ -41,6 +41,25 @@ def generate_salt(num_bytes: int = 16) -> bytes:
     return secrets.token_bytes(num_bytes)
 
 
+def _password_digest(password: str, salt: bytes) -> bytes:
+    return hashlib.scrypt(
+        password.encode("utf-8"), salt=salt, n=2**15, r=8, p=3,
+        maxmem=64 * 1024 * 1024, dklen=32,
+    )
+
+
+def hash_password(password: str) -> str:
+    salt = generate_salt()
+    return f"scrypt-v1${salt.hex()}${_password_digest(password, salt).hex()}"
+
+
+def verify_password(password: str, stored_hash: str) -> bool:
+    scheme, salt, digest = stored_hash.split("$")
+    return scheme == "scrypt-v1" and hmac.compare_digest(
+        _password_digest(password, bytes.fromhex(salt)), bytes.fromhex(digest)
+    )
+
+
 def hash_otp_code(
     *,
     code: str,

@@ -48,7 +48,7 @@ class _GuardFakeSession:
 async def test_analytics_requires_staff() -> None:
     settings = make_test_settings()
     student = make_user(
-        email="student@neuroai.example", full_name="Ayesha", role=UserRole.STUDENT.value
+        email="student@neuroai.example", first_name="Ayesha", role=UserRole.STUDENT.value
     )
     s_sess, student_jwt = make_active_session(student, settings)
     fake_db = _GuardFakeSession([student], [s_sess])
@@ -72,11 +72,11 @@ async def test_admin_dashboard_and_lists_against_postgres(pg_session: AsyncSessi
     now = datetime.now(UTC)
     tag = uuid4().hex[:10]
 
-    admin = User(email=f"admin-{tag}@neuroai.example", full_name="Sara Admin", role="admin",
+    admin = User(email=f"admin-{tag}@neuroai.example", first_name="Sara", last_name="Admin", role="admin",
                  status="active", email_verified_at=now)
-    student = User(email=f"zed-{tag}@student.example", full_name=f"Zed Quill {tag}",
+    student = User(email=f"zed-{tag}@student.example", first_name="Zed", last_name=f"Quill {tag}",
                    role="student", status="active", email_verified_at=now)
-    other = User(email=f"omar-{tag}@student.example", full_name="Omar Other",
+    other = User(email=f"omar-{tag}@student.example", first_name="Omar", last_name="Other",
                  role="student", status="active", email_verified_at=now)
     db.add_all([admin, student, other])
     await db.flush()
@@ -159,7 +159,7 @@ async def test_admin_dashboard_and_lists_against_postgres(pg_session: AsyncSessi
                 "/api/v1/admin/enrollments", params={"userId": str(student.id)}, headers=headers
             )
         ).json()
-        assert enrollments["items"][0]["studentName"] == student.full_name
+        assert enrollments["items"][0]["studentName"] == student.display_name
         assert enrollments["items"][0]["courseTitle"] == course.title
 
         payments = (
@@ -187,6 +187,6 @@ async def test_admin_dashboard_and_lists_against_postgres(pg_session: AsyncSessi
             )
         ).json()
         assert {item["studentName"] for item in listed["items"]} == {
-            student.full_name,
+            student.display_name,
             "Omar Other",
         }

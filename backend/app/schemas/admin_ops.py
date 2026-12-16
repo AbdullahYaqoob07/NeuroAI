@@ -26,7 +26,8 @@ class DashboardSummaryOut(CamelModel):
 class AdminUserOut(CamelModel):
     id: UUID
     email: str
-    full_name: str
+    first_name: str
+    last_name: str
     phone_e164: str | None
     role: str
     status: str
@@ -40,7 +41,8 @@ class AdminUserOut(CamelModel):
 
 class StaffInviteIn(StrictInputModel):
     email: EmailStr
-    full_name: str = Field(min_length=1, max_length=120)
+    first_name: str = Field(min_length=1, max_length=120)
+    last_name: str = Field(min_length=1, max_length=120)
     phone_e164: str | None = Field(default=None, pattern=PHONE_E164_PATTERN)
     role: Literal["admin", "super_admin"] = "admin"
 

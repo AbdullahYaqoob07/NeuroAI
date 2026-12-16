@@ -144,7 +144,7 @@ async def list_users(
     if search:
         pattern = _contains(search)
         filters.append(
-            or_(User.email.ilike(pattern, escape="\\"), User.full_name.ilike(pattern, escape="\\"))
+            or_(User.email.ilike(pattern, escape="\\"), User.display_name.ilike(pattern, escape="\\"))
         )
 
     enrollment_count = (
@@ -183,7 +183,8 @@ async def invite_staff_user(
     """Create a staff account (pending until first email OTP verification)."""
     user = User(
         email=payload.email.strip().lower(),
-        full_name=payload.full_name,
+        first_name=payload.first_name,
+        last_name=payload.last_name,
         phone_e164=payload.phone_e164,
         role=payload.role,
         status="pending",
@@ -295,7 +296,9 @@ async def anonymize_user_account(
     now = datetime.now(UTC)
     anonymized_email = f"deleted+{target.id}@invalid.example"
     target.email = anonymized_email
-    target.full_name = "Deleted user"
+    target.first_name = "Deleted"
+    target.last_name = "user"
+    target.password_hash = None
     target.phone_e164 = None
     target.email_verified_at = None
     target.phone_verified_at = None
@@ -357,7 +360,7 @@ async def list_enrollments(
     ).scalar_one()
     rows = (
         await db.execute(
-            select(Enrollment, User.full_name, User.email, Course.title)
+            select(Enrollment, User.display_name, User.email, Course.title)
             .join(User, User.id == Enrollment.user_id)
             .join(Course, Course.id == Enrollment.course_id)
             .where(*filters)
@@ -489,7 +492,7 @@ async def list_payments(
         filters.append(
             or_(
                 User.email.ilike(pattern, escape="\\"),
-                User.full_name.ilike(pattern, escape="\\"),
+                User.display_name.ilike(pattern, escape="\\"),
                 Payment.course_title.ilike(pattern, escape="\\"),
             )
         )
@@ -501,7 +504,7 @@ async def list_payments(
     ).scalar_one()
     rows = (
         await db.execute(
-            select(Payment, User.full_name, User.email)
+            select(Payment, User.display_name, User.email)
             .join(User, User.id == Payment.user_id)
             .where(*filters)
             .order_by(Payment.created_at.desc())

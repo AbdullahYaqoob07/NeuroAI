@@ -81,7 +81,8 @@ class Settings(BaseSettings):
 
     # Bootstrap Seed (CLI only)
     seed_super_admin_email: str = "owner@neuroai.example"
-    seed_super_admin_name: str = "Imran Siddiqui"
+    seed_super_admin_first_name: str = Field(default="Imran", min_length=1, max_length=120)
+    seed_super_admin_last_name: str = Field(default="Siddiqui", max_length=120)
 
     @field_validator("database_url", "database_migration_url", "test_database_url")
     @classmethod

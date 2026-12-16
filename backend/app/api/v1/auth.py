@@ -1,4 +1,4 @@
-"""Passwordless OTP authentication and revocable session endpoints."""
+"""Password and email OTP authentication and revocable session endpoints."""
 
 from __future__ import annotations
 
@@ -42,7 +42,8 @@ async def register_student(
     """Student sign-up. Verify the emailed code with /auth/otp/verify to activate and sign in."""
     return await auth_service.register_student(
         db,
-        full_name=payload.full_name,
+        first_name=payload.first_name,
+        last_name=payload.last_name,
         email=str(payload.email),
         request_ip=get_client_ip(request),
         settings=settings,
@@ -79,6 +80,8 @@ async def verify_otp(
         db,
         email=str(payload.email),
         code=payload.code,
+        password=payload.password.get_secret_value(),
+        portal=payload.portal,
         purpose=payload.purpose,
         request_ip=get_client_ip(request),
         user_agent=request.headers.get("User-Agent"),

@@ -1,10 +1,11 @@
-"""Passwordless OTP authentication, revocable sessions, and JWT issuance service."""
+"""Password and email OTP authentication, revocable sessions, and JWT issuance service."""
 
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
+from anyio import CapacityLimiter, to_thread
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,8 +19,10 @@ from app.core.security import (
     generate_otp_code,
     generate_salt,
     hash_otp_code,
+    hash_password,
     hash_session_token,
     verify_otp_code,
+    verify_password,
 )
 from app.models.user import OtpChallenge, Session, User
 from app.schemas.auth import AuthUserOut, OtpRequestOut, TokenPairOut
@@ -29,6 +32,8 @@ from app.services.otp_delivery import OtpDeliveryProvider
 GENERIC_OTP_REQUEST_MESSAGE = (
     "If an eligible account matches that email, a 6-digit verification code has been sent."
 )
+
+_password_limiter = CapacityLimiter(4)
 
 
 def _session_expiries_for_role(role: str, now: datetime, settings: Settings) -> tuple[datetime, datetime]:
@@ -202,7 +207,8 @@ async def request_email_otp(
 async def register_student(
     db: AsyncSession,
     *,
-    full_name: str,
+    first_name: str,
+    last_name: str,
     email: str,
     request_ip: str | None,
     settings: Settings,
@@ -231,7 +237,8 @@ async def register_student(
         pg_insert(User)
         .values(
             email=normalized_email,
-            full_name=full_name.strip(),
+            first_name=first_name,
+            last_name=last_name,
             role=UserRole.STUDENT.value,
             status="pending",
         )
@@ -254,6 +261,8 @@ async def verify_email_otp(
     *,
     email: str,
     code: str,
+    password: str,
+    portal: str | None,
     purpose: str,
     request_ip: str | None,
     user_agent: str | None,
@@ -307,11 +316,28 @@ async def verify_email_otp(
         await db.commit()
         raise UnauthorizedError("Invalid or expired verification code.")
 
-    user = await db.get(User, challenge.user_id)
+    user = await db.get(User, challenge.user_id, with_for_update=True)
     if user is None or user.status not in {"pending", "active"} or user.deleted_at is not None:
         challenge.invalidated_at = now
         await db.commit()
         raise UnauthorizedError("Account is not permitted to sign in.")
+
+    user_portal = "admin" if user.role in STAFF_ROLES else "student"
+    if portal is not None and portal != user_portal:
+        raise UnauthorizedError("Use the sign-in page for your account type.")
+
+    if user.password_hash is None:
+        user.password_hash = await to_thread.run_sync(
+            hash_password, password, limiter=_password_limiter
+        )
+    elif not await to_thread.run_sync(
+        verify_password, password, user.password_hash, limiter=_password_limiter
+    ):
+        challenge.attempt_count += 1
+        if challenge.attempt_count >= settings.otp_max_attempts:
+            challenge.invalidated_at = now
+        await db.commit()
+        raise UnauthorizedError("Incorrect password.")
 
     # Consume challenge and activate user inside the same atomic transaction
     challenge.consumed_at = now

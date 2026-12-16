@@ -62,9 +62,9 @@ class _GuardFakeSession:
 async def test_student_routes_are_closed_to_anonymous_and_staff() -> None:
     settings = make_test_settings()
     student = make_user(
-        email="ayesha@student.example", full_name="Ayesha Khan", role=UserRole.STUDENT.value
+        email="ayesha@student.example", first_name="Ayesha", last_name="Khan", role=UserRole.STUDENT.value
     )
-    admin = make_user(email="sara@neuroai.example", full_name="Sara Ahmed")
+    admin = make_user(email="sara@neuroai.example", first_name="Sara", last_name="Ahmed")
     s_sess, student_jwt = make_active_session(student, settings)
     a_sess, admin_jwt = make_active_session(admin, settings)
     fake_db = _GuardFakeSession([student, admin], [s_sess, a_sess])
@@ -94,7 +94,7 @@ async def test_student_routes_are_closed_to_anonymous_and_staff() -> None:
 async def test_student_inputs_reject_unknown_fields() -> None:
     settings = make_test_settings()
     student = make_user(
-        email="ayesha@student.example", full_name="Ayesha Khan", role=UserRole.STUDENT.value
+        email="ayesha@student.example", first_name="Ayesha", last_name="Khan", role=UserRole.STUDENT.value
     )
     s_sess, student_jwt = make_active_session(student, settings)
     fake_db = _GuardFakeSession([student], [s_sess])
@@ -105,7 +105,7 @@ async def test_student_inputs_reject_unknown_fields() -> None:
     async for client in build_test_client(settings=settings, db_override=override_db):
         register = await client.post(
             "/api/v1/auth/register",
-            json={"fullName": "Mallory", "email": "m@example.com", "role": "super_admin"},
+            json={"firstName": "Mallory", "lastName": "Test", "email": "m@example.com", "role": "super_admin"},
         )
         assert register.status_code == 422
 
@@ -134,11 +134,11 @@ async def _seed(db: AsyncSession, settings: Settings) -> tuple[_World, dict[str,
     tag = uuid4().hex[:10]
     w = _World()
 
-    staff = User(email=f"staff-{tag}@neuroai.example", full_name="Sara", role="admin",
+    staff = User(email=f"staff-{tag}@neuroai.example", first_name="Sara", last_name="", role="admin",
                  status="active", email_verified_at=now)
-    ayesha = User(email=f"ayesha-{tag}@student.example", full_name="Ayesha Khan",
+    ayesha = User(email=f"ayesha-{tag}@student.example", first_name="Ayesha", last_name="Khan",
                   role="student", status="active", email_verified_at=now)
-    daniel = User(email=f"daniel-{tag}@student.example", full_name="Daniel Brooks",
+    daniel = User(email=f"daniel-{tag}@student.example", first_name="Daniel", last_name="Brooks",
                   role="student", status="active", email_verified_at=now)
     db.add_all([staff, ayesha, daniel])
     await db.flush()
@@ -342,8 +342,10 @@ async def test_student_learning_flow_against_postgres(pg_session: AsyncSession) 
 
         # Profile edit
         patched = await client.patch("/api/v1/student/profile",
-                                     json={"fullName": "  Ayesha K.  "}, headers=a)
-        assert patched.json()["fullName"] == "Ayesha K."
+                                     json={"firstName": "  Ayesha  ", "lastName": " K.  "}, headers=a)
+        profile = patched.json()
+        assert (profile["firstName"], profile["lastName"]) == ("Ayesha", "K.")
+        assert "fullName" not in profile
 
     rows = await pg_session.execute(
         select(func.count()).select_from(LessonProgress).where(
@@ -365,11 +367,12 @@ async def test_student_registration_against_postgres(pg_session: AsyncSession) -
         settings=settings, db_override=override_db, otp_provider=otp
     ):
         first = await client.post("/api/v1/auth/register",
-                                  json={"fullName": "New Student", "email": email.upper()})
+                                  json={"firstName": "New", "lastName": "Student", "email": email.upper()})
         assert first.status_code == 200
 
         user = (await pg_session.execute(select(User).where(User.email == email))).scalar_one()
-        assert (user.role, user.status, user.full_name) == ("student", "pending", "New Student")
+        assert (user.role, user.status) == ("student", "pending")
+        assert (user.first_name, user.last_name) == ("New", "Student")
         assert len(otp.sent) == 1
 
         # Registering again returns the identical response and leaves the name alone.
@@ -379,15 +382,15 @@ async def test_student_registration_against_postgres(pg_session: AsyncSession) -
         challenge.created_at = datetime.now(UTC) - timedelta(minutes=5)
         await pg_session.flush()
         second = await client.post("/api/v1/auth/register",
-                                   json={"fullName": "Someone Else", "email": email})
+                                   json={"firstName": "Someone", "lastName": "Else", "email": email})
         assert second.status_code == 200
         assert second.json() == first.json()
         await pg_session.refresh(user)
-        assert user.full_name == "New Student"
+        assert (user.first_name, user.last_name) == ("New", "Student")
         assert len(otp.sent) == 2
 
         verify = await client.post("/api/v1/auth/otp/verify",
-                                   json={"email": email, "code": otp.sent[-1]["code"]})
+                                   json={"email": email, "code": otp.sent[-1]["code"], "password": "test-student-password"})
         assert verify.status_code == 200
         assert verify.json()["user"]["status"] == "active"
 

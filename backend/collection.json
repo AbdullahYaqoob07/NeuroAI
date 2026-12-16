@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "NeuroAI Admin Authentication",
-    "description": "Run this collection in order with FastAPI, PostgreSQL, and Mailpit running locally. Restart Uvicorn after setting `OTP_DELIVERY_PROVIDER=mailpit` in `backend/.env`.\n\nThe collection uses `admin@neuroai.example`, the configured development super admin. Change `adminEmail` in the collection variables to use another seeded staff account. Read OTP from Mailpit fills `otpCode` automatically. To enter the code yourself, copy it from http://127.0.0.1:8025 into `otpCode` after Request OTP, then skip directly to Verify OTP. Keep the code as a six-character string so leading zeros are preserved.\n\nIf Request OTP returns 429, wait for the Retry-After interval before requesting another code. The final request checks that the logged-out token is rejected and clears the saved tokens.",
+    "description": "Run this collection in order with FastAPI, PostgreSQL, and Mailpit running locally. Restart Uvicorn after setting `OTP_DELIVERY_PROVIDER=mailpit` in `backend/.env`.\n\nThe collection uses `admin@neuroai.example`, the configured development super admin. Change `adminEmail` in the collection variables to use another seeded staff account. Set the local Postman variable adminPassword to the account password, or choose one when verifying a newly seeded account. Read OTP from Mailpit fills `otpCode` automatically. To enter the code yourself, copy it from http://127.0.0.1:8025 into `otpCode` after Request OTP, then skip directly to Verify OTP. Keep the code as a six-character string so leading zeros are preserved.\n\nIf Request OTP returns 429, wait for the Retry-After interval before requesting another code. The final request checks that the logged-out token is rejected and clears the saved tokens.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -11,6 +11,7 @@
     { "key": "apiBaseUrl", "value": "http://127.0.0.1:8000/api/v1", "type": "string" },
     { "key": "mailpitUrl", "value": "http://127.0.0.1:8025", "type": "string" },
     { "key": "adminEmail", "value": "admin@neuroai.example", "type": "string" },
+    { "key": "adminPassword", "value": "", "type": "string" },
     { "key": "otpCode", "value": "", "type": "string" },
     { "key": "otpRequestedAt", "value": "", "type": "string" },
     { "key": "accessToken", "value": "", "type": "string" },
@@ -121,7 +122,7 @@
         "header": [{ "key": "Content-Type", "value": "application/json" }],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"code\": \"{{otpCode}}\",\n  \"purpose\": \"sign_in\"\n}",
+          "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\",\n  \"code\": \"{{otpCode}}\",\n  \"purpose\": \"sign_in\"\n}",
           "options": { "raw": { "language": "json" } }
         }
       },

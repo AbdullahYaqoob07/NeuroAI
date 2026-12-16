@@ -1,4 +1,4 @@
-"""Authentication and passwordless OTP Pydantic schemas."""
+"""Password and email OTP authentication Pydantic schemas."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import EmailStr, Field
+from pydantic import EmailStr, Field, SecretStr
 
 from app.schemas.common import CamelModel, StrictInputModel
 
@@ -17,7 +17,8 @@ class OtpRequestIn(StrictInputModel):
 
 
 class StudentRegisterIn(StrictInputModel):
-    full_name: str = Field(min_length=1, max_length=120)
+    first_name: str = Field(min_length=1, max_length=120)
+    last_name: str = Field(min_length=1, max_length=120)
     email: EmailStr
 
 
@@ -29,6 +30,8 @@ class OtpRequestOut(CamelModel):
 
 class OtpVerifyIn(StrictInputModel):
     email: EmailStr
+    password: SecretStr = Field(min_length=8, max_length=128)
+    portal: Literal["admin", "student"] | None = None
     code: str = Field(pattern=r"^[0-9]{6}$")
     purpose: Literal["sign_in"] = "sign_in"
 
@@ -40,7 +43,8 @@ class RefreshTokenIn(StrictInputModel):
 class AuthUserOut(CamelModel):
     id: UUID
     email: str
-    full_name: str
+    first_name: str
+    last_name: str
     phone_e164: str | None
     role: str
     status: str

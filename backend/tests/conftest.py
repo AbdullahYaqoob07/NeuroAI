@@ -59,7 +59,8 @@ def make_test_settings(**overrides: Any) -> Settings:
 def make_user(
     *,
     email: str,
-    full_name: str,
+    first_name: str,
+    last_name: str = "",
     role: str = UserRole.ADMIN.value,
     status: str = "active",
     user_id: UUID | None = None,
@@ -68,7 +69,8 @@ def make_user(
     return User(
         id=user_id or uuid4(),
         email=email,
-        full_name=full_name,
+        first_name=first_name,
+        last_name=last_name,
         role=role,
         status=status,
         email_verified_at=now if status == "active" else None,

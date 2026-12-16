@@ -5,7 +5,7 @@ Modular-monolith backend API and PostgreSQL 18 database powering **NeuroAI Tech 
 - **NeuroAI Solutions** — Editable corporate CMS, services, industries, portfolio case studies, and client contact inquiry triage.
 - **NeuroAI Institute of Technology** — Online LMS course catalog (`recorded`, `live`, `hybrid`), ordered modules & lessons, downloadable materials, enrollments, payments, and learning progress.
 
-> **Current Implementation Scope:** Complete 26-table PostgreSQL 18 schema + Alembic migrations, all 26 SQLAlchemy 2.0 ORM models, core security/logging/exception infrastructure, **Passwordless OTP + Revocable Session/JWT Authentication**, **Role-Based Access Control (RBAC)**, **full Admin Dashboard API (`/api/v1/admin/*`)**, **Student sign-up and Student Portal API (`/api/v1/student/*`)**, idempotent super-admin bootstrap seeding, and an async `pytest` verification suite. Public read endpoints, student video/download links, and Stripe Checkout/Webhook handlers plug directly into the existing modular structure without schema changes.
+> **Current Implementation Scope:** Complete 26-table PostgreSQL 18 schema + Alembic migrations, all 26 SQLAlchemy 2.0 ORM models, core security/logging/exception infrastructure, **Password + Email OTP and Revocable Session/JWT Authentication**, **Role-Based Access Control (RBAC)**, **full Admin Dashboard API (`/api/v1/admin/*`)**, **Student sign-up and Student Portal API (`/api/v1/student/*`)**, idempotent super-admin bootstrap seeding, and an async `pytest` verification suite. Public read endpoints, student video/download links, and Stripe Checkout/Webhook handlers plug directly into the existing modular structure without schema changes.
 
 ---
 
@@ -151,7 +151,7 @@ NeuroAI-Website/
 
 ## 4. Database Architecture (26 Tables)
 
-Alembic revision `0001_initial_schema` applies the 26 tables defined in `database/neuroai_schema.sql`. Revision `0002_neuroai_schema` moves them into the `neuroai` schema.
+Alembic revision `0001_initial_schema` applies the 26 tables defined in `database/neuroai_schema.sql`. Revision `0002_neuroai_schema` moves them into the `neuroai` schema. Revision `0003_account_credentials` splits account names and adds password hashes. For existing accounts, the first word of the stored name becomes the first name and the remainder becomes the last name. Single-word names retain an empty last name.
 
 | Domain Group | Tables | Key Structural Guarantees |
 | :--- | :--- | :--- |
@@ -168,9 +168,9 @@ Every mutable table uses a `BEFORE UPDATE` trigger executing `neuroai.set_update
 
 ## 5. Security & RBAC Model
 
-### Passwordless OTP & Session Lifecycle
+### Password, Email OTP & Session Lifecycle
 1. **Request (`POST /api/v1/auth/otp/request`):** Enforces DB-backed resend cooldown, per-destination hourly/daily limits, and per-IP hourly limits. Voids any open challenge, generates a cryptographic 6-digit code, stores `code_salt` + `HMAC-SHA256(secret, salt|email|purpose|code)`, and returns an identical generic `200 OK` message whether or not the account exists (prevents account enumeration).
-2. **Verify (`POST /api/v1/auth/otp/verify`):** Locks the open challenge row (`FOR UPDATE`), checks expiry and max attempts (voiding the challenge on the Nth failure), compares hashes via `hmac.compare_digest`, atomically marks `consumed_at`, activates `pending` accounts, creates a revocable row in `sessions`, and returns a short-lived JWT `accessToken` + rotating opaque `refreshToken`.
+2. **Verify (`POST /api/v1/auth/otp/verify`)** takes `email`, `code`, and `password`. An account with no password, including a newly registered student or seeded admin, sets it after the code is verified. Subsequent sign-ins require the same password and a fresh code. Invalid passwords count toward the challenge attempt limit. Passwords are stored as salted scrypt hashes. Successful verification consumes the challenge, activates pending accounts, and creates a revocable session.
 3. **Authenticate:** Every protected endpoint validates the JWT signature/issuer/audience/expiry **and** verifies the backing `sessions` row is active, unrevoked, and unexpired, and that the user's status is `active` with an unchanged role.
 4. **Refresh & Logout:** `POST /api/v1/auth/refresh` atomically rotates the refresh token hash and slides `idle_expires_at` (capped at `absolute_expires_at`). `POST /api/v1/auth/logout`, suspension, role changes, or account anonymization immediately revoke sessions.
 
@@ -197,7 +197,11 @@ Every mutable table uses a `BEFORE UPDATE` trigger executing `neuroai.set_update
 - **Python 3.12+** and [`uv`](https://docs.astral.sh/uv/) (or `pip`)
 - **PostgreSQL 18** (`psql` CLI and server running on port `5432`)
 
-### Step 1: Start PostgreSQL 18 & Create Roles, Database, and Extensions
+### Step 1: Start PostgreSQL 18
+
+For Docker, configure `backend/.env` as described in Step 2 and run `docker compose up -d --wait` from `backend/`. The PostgreSQL container creates the `neuroai_dev` database, roles, and extensions when it first initializes its data volume.
+
+For an existing PostgreSQL 18 server, use the following manual setup.
 
 Choose a database name (default `neuroai_dev`) and two strong passwords (avoid URL-reserved characters like `@`, `:`, `/`, `#`, `?`, `%`, or URL-encode them in `.env`):
 
@@ -244,13 +248,14 @@ Edit `backend/.env` and set the required values:
 | `APP_ENV` | `"development"` locally (enables `/docs` and prints `[DEV ONLY] OTP` codes in Uvicorn terminal); `"production"` disables `/docs` and rejects console OTP or placeholder secrets. |
 | `DATABASE_URL` | `postgresql+asyncpg://neuro_app:<APP_PASSWORD>@127.0.0.1:5432/neuroai_dev` (runtime app connection). |
 | `DATABASE_MIGRATION_URL` | `postgresql+asyncpg://neuro_owner:<OWNER_PASSWORD>@127.0.0.1:5432/neuroai_dev` (Alembic & seed script). |
+| `DB_AUTO_MIGRATE` | Defaults to `true` so startup applies pending Alembic migrations. Set to `false` if your deployment runs migrations separately. |
 | `JWT_SECRET_KEY` | Paste generated 64-hex secret #1 (minimum 32 chars). |
 | `OTP_HMAC_SECRET_KEY` | Paste generated 64-hex secret #2 (minimum 32 chars). |
 | `SESSION_HMAC_SECRET_KEY` | Paste generated 64-hex secret #3 (minimum 32 chars). |
 | `OTP_DELIVERY_PROVIDER` | `"mailpit"` for the local web inbox, `"console"` for terminal output, or `"postmark"` for live email delivery (requires `POSTMARK_SERVER_TOKEN` and `POSTMARK_FROM_EMAIL`). |
 | `OTP_RESEND_COOLDOWN_SECONDS` | Default `60` (set lower e.g. `5` locally if testing repeated logins quickly). |
 | `SEED_SUPER_ADMIN_EMAIL` | Email address for the initial `super_admin` created by `scripts/seed_admin.py`. |
-| `SEED_SUPER_ADMIN_NAME` | Display name for the initial `super_admin`. |
+| `SEED_SUPER_ADMIN_FIRST_NAME` and `SEED_SUPER_ADMIN_LAST_NAME` | First and last names for the initial `super_admin`. |
 
 ### Step 3: Create Virtual Environment & Install Dependencies
 
@@ -260,14 +265,11 @@ uv venv --python 3.12 .venv
 uv pip install --python .venv/bin/python -e ".[dev]"
 ```
 
-### Step 4: Run Alembic Migrations
+### Step 4: Automatic schema setup
 
-```bash
-cd backend
-.venv/bin/alembic upgrade head
-.venv/bin/alembic current
-```
-Expected revision: `0002_neuroai_schema (head)`.
+The API and initial admin seed apply pending Alembic migrations using `DATABASE_MIGRATION_URL`. This creates all tables on a fresh database and upgrades an existing database in place. The runtime API still connects with the limited `DATABASE_URL` credentials.
+
+To run migrations separately, set `DB_AUTO_MIGRATE=false` and run `.venv/bin/alembic upgrade head` from `backend/`. The current revision is `0003_account_credentials`.
 
 ### Step 5: Seed Initial Super Admin, Default Settings & Starter Pages
 
@@ -392,11 +394,15 @@ curl -s -X POST "$BASE/auth/otp/request" \
   -H "Content-Type: application/json" \
   -d "{\"email\":\"$ADMIN_EMAIL\"}"
 
-# 3. Exchange OTP for accessToken & refreshToken
+# 3. Exchange the OTP and password for accessToken & refreshToken
 OTP_CODE="<6-DIGIT-CODE-FROM-MAILPIT>"
-TOKENS=$(curl -s -X POST "$BASE/auth/otp/verify" \
-  -H "Content-Type: application/json" \
-  -d "{\"email\":\"$ADMIN_EMAIL\",\"code\":\"$OTP_CODE\"}")
+read -r -s -p "Admin password: " ADMIN_PASSWORD
+TOKENS=$(printf '%s\n' "$ADMIN_PASSWORD" | python3.12 -c '
+import json, sys
+print(json.dumps({"email": sys.argv[1], "code": sys.argv[2], "password": sys.stdin.readline().removesuffix("\n")}))
+' "$ADMIN_EMAIL" "$OTP_CODE" | curl -s -X POST "$BASE/auth/otp/verify" \
+  -H "Content-Type: application/json" --data-binary @-)
+unset ADMIN_PASSWORD
 ACCESS_TOKEN=$(echo "$TOKENS" | python3.12 -c "import sys, json; print(json.load(sys.stdin)['accessToken'])")
 
 # 4. Call protected Admin endpoints

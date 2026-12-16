@@ -56,7 +56,8 @@ async def seed_initial_data() -> None:
                 pg_insert(User)
                 .values(
                     email=email,
-                    full_name=settings.seed_super_admin_name.strip(),
+                    first_name=settings.seed_super_admin_first_name.strip(),
+                    last_name=settings.seed_super_admin_last_name.strip(),
                     role=UserRole.SUPER_ADMIN.value,
                     status="active",
                     email_verified_at=now,

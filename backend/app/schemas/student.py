@@ -17,7 +17,8 @@ from app.schemas.common import CamelModel, StrictInputModel
 class StudentProfileOut(CamelModel):
     id: UUID
     email: str
-    full_name: str
+    first_name: str
+    last_name: str
     phone_e164: str | None
     status: str
     email_verified_at: datetime | None
@@ -29,7 +30,8 @@ class StudentProfileOut(CamelModel):
 class StudentProfileUpdateIn(StrictInputModel):
     # Email and phone changes need re-verification and session revocation, so they are
     # not editable here.
-    full_name: str = Field(min_length=1, max_length=120)
+    first_name: str = Field(min_length=1, max_length=120)
+    last_name: str = Field(min_length=1, max_length=120)
 
 
 # ---------------------------------------------------------------------------

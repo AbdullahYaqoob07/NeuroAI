@@ -13,10 +13,12 @@ from sqlalchemy import (
     SmallInteger,
     Text,
     UniqueConstraint,
+    func,
     text,
 )
 from sqlalchemy.dialects.postgresql import INET
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
+from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import CITEXT, Base
@@ -29,7 +31,9 @@ class User(Base):
         PG_UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
     )
     email: Mapped[str] = mapped_column(CITEXT(), nullable=False, unique=True)
-    full_name: Mapped[str] = mapped_column(Text, nullable=False)
+    first_name: Mapped[str] = mapped_column(Text, nullable=False)
+    last_name: Mapped[str] = mapped_column(Text, nullable=False)
+    password_hash: Mapped[str | None] = mapped_column(Text, nullable=True)
     phone_e164: Mapped[str | None] = mapped_column(Text, nullable=True)
     role: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'student'"))
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'pending'"))
@@ -60,6 +64,15 @@ class User(Base):
     recovery_codes: Mapped[list[StaffRecoveryCode]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
+
+    @hybrid_property
+    def display_name(self) -> str:
+        return f"{self.first_name} {self.last_name}".rstrip()
+
+    @display_name.inplace.expression
+    @classmethod
+    def _display_name_expression(cls):
+        return func.rtrim(cls.first_name + " " + cls.last_name)
 
 
 class OtpChallenge(Base):

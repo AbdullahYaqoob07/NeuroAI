@@ -201,7 +201,8 @@ def _enrollment_out(
 async def update_profile(
     db: AsyncSession, *, user: User, payload: StudentProfileUpdateIn
 ) -> User:
-    user.full_name = payload.full_name
+    user.first_name = payload.first_name
+    user.last_name = payload.last_name
     await db.commit()
     await db.refresh(user)
     return user

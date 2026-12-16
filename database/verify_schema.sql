@@ -117,16 +117,16 @@ BEGIN
     -- =========================================================================
     -- SEED VALID FIXTURES ACROSS ALL 26 TABLES
     -- =========================================================================
-    INSERT INTO neuroai.users (email, full_name, phone_e164, role, status, email_verified_at, phone_verified_at)
-    VALUES ('owner@neuroai.example', 'Imran Siddiqui', '+14155550101', 'super_admin', 'active', now(), now())
+    INSERT INTO neuroai.users (email, first_name, last_name, phone_e164, role, status, email_verified_at, phone_verified_at)
+    VALUES ('owner@neuroai.example', 'Imran', 'Siddiqui', '+14155550101', 'super_admin', 'active', now(), now())
     RETURNING id INTO v_admin_id;
 
-    INSERT INTO neuroai.users (email, full_name, role, status, email_verified_at)
-    VALUES ('ayesha@student.example', 'Ayesha Khan', 'student', 'active', now())
+    INSERT INTO neuroai.users (email, first_name, last_name, role, status, email_verified_at)
+    VALUES ('ayesha@student.example', 'Ayesha', 'Khan', 'student', 'active', now())
     RETURNING id INTO v_student_a_id;
 
-    INSERT INTO neuroai.users (email, full_name, role, status, email_verified_at)
-    VALUES ('daniel@student.example', 'Daniel Brooks', 'student', 'active', now())
+    INSERT INTO neuroai.users (email, first_name, last_name, role, status, email_verified_at)
+    VALUES ('daniel@student.example', 'Daniel', 'Brooks', 'student', 'active', now())
     RETURNING id INTO v_student_b_id;
 
     INSERT INTO neuroai.staff_totp_credentials (user_id, secret_encrypted, confirmed_at, last_used_step)
@@ -279,7 +279,7 @@ BEGIN
 
     -- Rule 1: Case-insensitive duplicate email rejected (23505)
     BEGIN
-        INSERT INTO neuroai.users (email, full_name) VALUES ('AYESHA@STUDENT.EXAMPLE', 'Duplicate');
+        INSERT INTO neuroai.users (email, first_name, last_name) VALUES ('AYESHA@STUDENT.EXAMPLE', 'Duplicate', '');
         RAISE EXCEPTION 'FAIL [R1]: Case-insensitive duplicate email should fail';
     EXCEPTION WHEN unique_violation THEN
         NULL;
@@ -287,7 +287,7 @@ BEGIN
 
     -- Rule 2: Active user without email_verified_at or phone_verified_at rejected (23514)
     BEGIN
-        INSERT INTO neuroai.users (email, full_name, status) VALUES ('unverified@student.example', 'No Proof', 'active');
+        INSERT INTO neuroai.users (email, first_name, last_name, status) VALUES ('unverified@student.example', 'No', 'Proof', 'active');
         RAISE EXCEPTION 'FAIL [R2]: Active user without verification should fail';
     EXCEPTION WHEN check_violation THEN
         NULL;
@@ -295,8 +295,8 @@ BEGIN
 
     -- Rule 3: Duplicate verified phone rejected (23505)
     BEGIN
-        INSERT INTO neuroai.users (email, full_name, phone_e164, status, phone_verified_at)
-        VALUES ('dupphone@student.example', 'Dup Phone', '+14155550101', 'active', now());
+        INSERT INTO neuroai.users (email, first_name, last_name, phone_e164, status, phone_verified_at)
+        VALUES ('dupphone@student.example', 'Dup', 'Phone', '+14155550101', 'active', now());
         RAISE EXCEPTION 'FAIL [R3]: Duplicate verified phone should fail';
     EXCEPTION WHEN unique_violation THEN
         NULL;
@@ -304,7 +304,7 @@ BEGIN
 
     -- Rule 4: status='deleted' without deleted_at rejected (23514)
     BEGIN
-        INSERT INTO neuroai.users (email, full_name, status) VALUES ('ghost@student.example', 'Ghost', 'deleted');
+        INSERT INTO neuroai.users (email, first_name, last_name, status) VALUES ('ghost@student.example', 'Ghost', '', 'deleted');
         RAISE EXCEPTION 'FAIL [R4]: Deleted status without deleted_at should fail';
     EXCEPTION WHEN check_violation THEN
         NULL;

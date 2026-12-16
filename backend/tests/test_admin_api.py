@@ -109,14 +109,14 @@ class _AdminFakeSession:
 async def test_admin_routes_closed_by_default_and_enforce_rbac() -> None:
     settings = make_test_settings()
     student = make_user(
-        email="student@neuroai.example", full_name="Ayesha Khan", role=UserRole.STUDENT.value
+        email="student@neuroai.example", first_name="Ayesha", last_name="Khan", role=UserRole.STUDENT.value
     )
     admin = make_user(
-        email="admin@neuroai.example", full_name="Sara Ahmed", role=UserRole.ADMIN.value
+        email="admin@neuroai.example", first_name="Sara", last_name="Ahmed", role=UserRole.ADMIN.value
     )
     super_admin = make_user(
         email="owner@neuroai.example",
-        full_name="Imran Siddiqui",
+        first_name="Imran", last_name="Siddiqui",
         role=UserRole.SUPER_ADMIN.value,
     )
 
@@ -165,7 +165,8 @@ async def test_admin_routes_closed_by_default_and_enforce_rbac() -> None:
                 headers=admin_headers,
                 json={
                     "email": "newstaff@neuroai.example",
-                    "fullName": "New Staff",
+                    "firstName": "New",
+                    "lastName": "Staff",
                     "role": "admin",
                 },
             )
@@ -178,7 +179,8 @@ async def test_admin_routes_closed_by_default_and_enforce_rbac() -> None:
             headers=super_headers,
             json={
                 "email": "newstaff@neuroai.example",
-                "fullName": "New Staff",
+                "firstName": "New",
+                "lastName": "Staff",
                 "role": "admin",
             },
         )
@@ -200,7 +202,7 @@ async def test_admin_routes_closed_by_default_and_enforce_rbac() -> None:
 async def test_admin_cms_faq_sanitization_and_course_publish_guards() -> None:
     settings = make_test_settings()
     admin = make_user(
-        email="admin@neuroai.example", full_name="Sara Ahmed", role=UserRole.ADMIN.value
+        email="admin@neuroai.example", first_name="Sara", last_name="Ahmed", role=UserRole.ADMIN.value
     )
     a_sess, admin_jwt = make_active_session(admin, settings)
     fake_db = _AdminFakeSession([admin], [a_sess])
@@ -318,7 +320,7 @@ async def test_admin_cms_faq_sanitization_and_course_publish_guards() -> None:
 async def test_integrity_error_handler_returns_safe_409() -> None:
     settings = make_test_settings()
     admin = make_user(
-        email="admin@neuroai.example", full_name="Sara Ahmed", role=UserRole.ADMIN.value
+        email="admin@neuroai.example", first_name="Sara", last_name="Ahmed", role=UserRole.ADMIN.value
     )
     a_sess, admin_jwt = make_active_session(admin, settings)
     fake_db = _AdminFakeSession([admin], [a_sess])

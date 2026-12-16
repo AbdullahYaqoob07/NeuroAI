@@ -394,7 +394,8 @@ async def seed(db: AsyncSession) -> None:
         verified = created + timedelta(minutes=5) if status != "pending" else None
         student = User(
             email=email,
-            full_name=f"{first} {last}",
+            first_name=first,
+            last_name=last,
             role=UserRole.STUDENT.value,
             status=status,
             email_verified_at=verified,
